@@ -30,13 +30,14 @@ export const onRequestPost: AppPagesFunction = async (context) => {
   const templateId = string(body.template_id);
   const start = date(body.start_at), end = date(body.end_at);
   const location = string(body.location, 300), seats = capacity(body.capacity);
+  if (body.is_public !== undefined && typeof body.is_public !== "boolean") return reply("Publication status must be true or false.", 400);
   if (!templateId || !start || !end || !location || seats === null || end <= start || start <= new Date().toISOString()) return reply("Invalid class details. Use a future start, later end, venue and capacity from 1 to 500.", 400);
   if (Date.parse(end) - Date.parse(start) > 12 * 3600000) return reply("A class cannot exceed 12 hours.", 400);
   try {
     const db = getDb(context);
     const id = crypto.randomUUID(), now = new Date().toISOString();
-    const result = await db.prepare(`INSERT INTO class_sessions (id,template_id,start_at,end_at,location,capacity,status,created_at,updated_at)
-      SELECT ?,id,?,?,?,?,'scheduled',?,? FROM class_templates WHERE id=? AND is_active=1`).bind(id,start,end,location,seats,now,now,templateId).run();
+    const result = await db.prepare(`INSERT INTO class_sessions (id,template_id,start_at,end_at,location,capacity,status,is_public,created_at,updated_at)
+      SELECT ?,id,?,?,?,?,'scheduled',?,?,? FROM class_templates WHERE id=? AND is_active=1`).bind(id,start,end,location,seats,body.is_public === true ? 1 : 0,now,now,templateId).run();
     if (!result.meta.changes) return reply("Class template not found or inactive.", 404);
     return Response.json({ id }, { status: 201, headers });
   } catch (error) { console.error("Class creation failed", error); return reply("Unable to create class.", 500); }
@@ -61,12 +62,13 @@ export const onRequestPatch: AppPagesFunction = async (context) => {
     }
     const start = date(body.start_at), end = date(body.end_at);
     const location = string(body.location, 300), seats = capacity(body.capacity);
+    if (body.is_public !== undefined && typeof body.is_public !== "boolean") return reply("Publication status must be true or false.", 400);
     if (!start || !end || !location || seats === null || end <= start || start <= now || Date.parse(end)-Date.parse(start)>12*3600000) return reply("Invalid class details.", 400);
     // The seat-count condition is checked in the UPDATE itself to avoid stale UI overwriting bookings.
-    const result = await db.prepare(`UPDATE class_sessions SET start_at=?,end_at=?,location=?,capacity=?,updated_at=?
+    const result = await db.prepare(`UPDATE class_sessions SET start_at=?,end_at=?,location=?,capacity=?,is_public=COALESCE(?,is_public),updated_at=?
       WHERE id=? AND status='scheduled' AND end_at>?
         AND ? >= (SELECT COUNT(*) FROM reservations WHERE session_id=? AND status='confirmed')`)
-      .bind(start,end,location,seats,now,id,now,seats,id).run();
+      .bind(start,end,location,seats,body.is_public === undefined ? null : body.is_public ? 1 : 0,now,id,now,seats,id).run();
     if (!result.meta.changes) return reply("Class unavailable or capacity is below confirmed reservations. Refresh and try again.", 409);
     return Response.json({ ok: true }, { headers });
   } catch (error) { console.error("Class update failed", error); return reply("Unable to update class.", 500); }

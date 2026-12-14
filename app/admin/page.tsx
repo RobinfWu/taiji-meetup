@@ -22,7 +22,7 @@ type Overview = {
   generated_at: string;
 };
 
-type ClassSession = UpcomingClass & { status: string };
+type ClassSession = UpcomingClass & { status: string; is_public: number };
 type ClassReservation = {
   id: string; status: string; source: string; created_at: string; cancelled_at: string | null;
   student_id: string; first_name: string; last_name: string; email: string; phone: string | null;
@@ -63,6 +63,7 @@ function ClassEditor({ existing, onSaved, onUnauthorized, onClose }: {
   const [endTime, setEndTime] = useState(initialEnd.slice(11));
   const [location, setLocation] = useState(existing?.location ?? "");
   const [capacity, setCapacity] = useState(String(existing?.capacity ?? 15));
+  const [isPublic, setIsPublic] = useState(existing?.is_public === 1);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [reason, setReason] = useState("");
@@ -82,6 +83,7 @@ function ClassEditor({ existing, onSaved, onUnauthorized, onClose }: {
       const body = action === "cancel" ? { id: existing?.id, action, reason } : {
         ...(existing ? { id: existing.id, action: "edit" } : { template_id: templateId }),
         start_at: toUtc(`${startDate}T${startTime}`), end_at: toUtc(`${endDate}T${endTime}`), location: location.trim(), capacity: Number(capacity),
+        is_public: isPublic,
       };
       const res = await fetch("/api/admin/classes/manage", {
         method: action === "create" ? "POST" : "PATCH", credentials: "same-origin",
@@ -127,6 +129,11 @@ function ClassEditor({ existing, onSaved, onUnauthorized, onClose }: {
     <label className="block text-sm font-semibold">Venue / meeting point<input required maxLength={300} className={inputClass} value={location} onChange={e => setLocation(e.target.value)} placeholder="Lake Ontario Park Pavilion (outdoors)" /></label>
     <label className="block text-sm font-semibold">Capacity<input required type="number" min={1} max={500} step={1} className={inputClass} value={capacity} onChange={e => setCapacity(e.target.value)} /></label>
     {existing && <p className="text-xs text-[#5A5E5B]">{existing.reserved_count} confirmed reservations. Capacity cannot be reduced below this number.</p>}
+    <label className="flex items-start gap-3 text-sm font-semibold">
+      <input type="checkbox" checked={isPublic} onChange={e => setIsPublic(e.target.checked)} aria-describedby="class-publication-help" className="mt-1 accent-[#243B45] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#243B45]" />
+      Publish for public booking
+    </label>
+    <p id="class-publication-help" className="text-xs text-[#5A5E5B]">When checked, this upcoming class appears on the website while bookings are open. Leave unchecked for drafts or test sessions. Unpublishing preserves existing reservations.</p>
     {error && <p role="alert" className="text-sm text-[#9B3D2E]">{error}</p>}
     <div className="flex flex-wrap gap-2"><button disabled={busy} type="submit" className="rounded-full bg-[#243B45] text-white px-5 py-2 text-sm font-semibold disabled:opacity-50">{busy ? "Saving…" : existing ? "Save changes" : "Create class"}</button>
       <button type="button" onClick={onClose} className="rounded-full border border-[#B9B1A3] px-5 py-2 text-sm">Close</button></div>
@@ -230,7 +237,7 @@ function InstructorClasses({ onUnauthorized, initialSessionId, onSessionOpen }: 
         <div className="px-5 sm:px-6 py-5 border-b border-[#D5CEBF] space-y-2">
           <h2 className="font-serif text-2xl">{session.title}</h2>
           <p className="text-sm text-[#5A5E5B]">{formatDate(session.start_at)} · {session.location}</p>
-          <p className="text-sm font-semibold">{session.reserved_count} / {session.capacity} confirmed seats · Class {session.status}</p>
+          <p className="text-sm font-semibold">{session.reserved_count} / {session.capacity} confirmed seats · Class {session.status} · {session.is_public === 1 ? "Published" : "Unpublished"}</p>
         </div>
         <div className="px-5 sm:px-6 py-4 border-b border-[#D5CEBF]">
           <h3 className="font-semibold">Reservations ({reservations.length})</h3>

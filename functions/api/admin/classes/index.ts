@@ -16,7 +16,7 @@ export const onRequestGet: AppPagesFunction = async (context) => {
         return Response.json({ error: "Invalid session ID." }, { status: 400, headers });
       }
       const session = await db.prepare(`
-        SELECT s.id, s.start_at, s.end_at, s.location, s.capacity, s.status,
+        SELECT s.id, s.start_at, s.end_at, s.location, s.capacity, s.status, s.is_public,
                t.title,
                (SELECT COUNT(*) FROM reservations r WHERE r.session_id = s.id AND r.status = 'confirmed') AS reserved_count
         FROM class_sessions s JOIN class_templates t ON t.id = s.template_id
@@ -33,7 +33,7 @@ export const onRequestGet: AppPagesFunction = async (context) => {
       return Response.json({ session, reservations: reservations.results ?? [] }, { headers });
     }
     const classes = await db.prepare(`
-      SELECT s.id, s.start_at, s.end_at, s.location, s.capacity, s.status, t.title,
+      SELECT s.id, s.start_at, s.end_at, s.location, s.capacity, s.status, s.is_public, t.title,
              (SELECT COUNT(*) FROM reservations r WHERE r.session_id = s.id AND r.status = 'confirmed') AS reserved_count
       FROM class_sessions s JOIN class_templates t ON t.id = s.template_id
       ORDER BY CASE WHEN s.end_at >= ? THEN 0 ELSE 1 END,
